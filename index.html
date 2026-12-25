@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi Sistem Kontrol Air Bersih</title>
+<style>
+:root{--blue:#1677c8;--navy:#12304a;--cyan:#dff4ff;--green:#16845b;--red:#c94b4b;--bg:#f3f7fb;--line:#d9e4ee}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#183247}
+header{background:linear-gradient(120deg,#103b5c,#1677c8);color:white;padding:25px 5%;box-shadow:0 3px 12px #163b5722}
+header h1{margin:0 0 7px;font-size:clamp(22px,3vw,32px)}header p{margin:0;color:#d9efff}
+main{max-width:1180px;margin:24px auto;padding:0 18px}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 4px 14px #173c5510}
+.panel h2{font-size:18px;margin:0 0 15px;color:var(--navy)}
+.diagram{min-height:360px;display:flex;align-items:center;justify-content:space-around;gap:10px;flex-wrap:wrap;padding:12px 0}
+.unit{width:125px;text-align:center;position:relative}
+.symbol{height:112px;border:2px solid #8ba9bd;border-radius:12px;background:#f8fcff;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;padding:8px}
+.symbol .emoji{font-size:34px}.unit b{display:block;margin-top:8px;font-size:13px}.unit small{color:#6a8192;font-size:11px}
+.pipe{height:5px;width:35px;background:#7bb9dc;border-radius:4px;position:relative;flex:0 0 25px}
+.pipe:after{content:"";position:absolute;right:-2px;top:-4px;border-left:9px solid #7bb9dc;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.tank{height:112px;width:100%;border:2px solid #7895a9;border-radius:8px 8px 12px 12px;position:relative;overflow:hidden;background:#f6fbff}
+.water{position:absolute;bottom:0;left:0;width:100%;height:50%;background:linear-gradient(#69c9ef,#168acb);transition:height .4s}
+.tanklabel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:bold;color:#16445f;text-shadow:0 1px white;z-index:1}
+.pump-on .symbol{border-color:var(--green);box-shadow:0 0 0 3px #16845b20}
+.status{padding:10px 12px;border-radius:9px;background:#eef5fa;font-size:13px;margin-top:12px}
+.status.good{background:#e7f7ef;color:#116744}.status.warn{background:#fff4e5;color:#87510c}.status.bad{background:#fdecec;color:#a12e2e}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric{background:#f5f9fc;border-radius:10px;padding:13px}.metric span{font-size:12px;color:#647d90}.metric strong{display:block;font-size:24px;margin-top:5px;color:var(--navy)}
+.controls{display:grid;gap:14px}.field label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:7px;color:#38566c}
+input[type=range]{width:100%;accent-color:var(--blue)}
+select,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid var(--line);background:white;color:#183247}
+button{cursor:pointer;font-weight:bold}.primary{background:var(--blue);color:white;border-color:var(--blue)}.danger{background:#fff1f1;color:#a12e2e;border-color:#f1cccc}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+.log{height:145px;overflow:auto;background:#102b40;color:#d8f0ff;border-radius:9px;padding:12px;font:12px/1.6 monospace}
+.explain{line-height:1.6;font-size:14px;color:#496477}
+footer{text-align:center;color:#7890a1;font-size:12px;padding:25px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.diagram{gap:8px}.unit{width:105px}.pipe{width:15px;flex-basis:15px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulasi Sistem Kontrol Air Bersih</h1>
+  <p>Monitoring tangki, sensor level air, pompa, filtrasi, dan distribusi air secara interaktif</p>
+</header>
+<main>
+<div class="grid">
+<section class="panel">
+<h2>Diagram proses sistem</h2>
+<div class="diagram">
+  <div class="unit"><div class="symbol"><span class="emoji">🌊</span><b>Sumber air baku</b></div><b>Sumber</b><small>Air masuk</small></div>
+  <div class="pipe"></div>
+  <div class="unit"><div class="symbol"><span class="emoji">▤</span><b>Filter</b></div><b>Unit filtrasi</b><small>Penyaringan</small></div>
+  <div class="pipe"></div>
+  <div class="unit"><div class="tank"><div class="water" id="tankWater"></div><div class="tanklabel" id="tankText">50%</div></div><b>Tangki air bersih</b><small>Sensor level</small></div>
+  <div class="pipe"></div>
+  <div class="unit" id="pumpUnit"><div class="symbol"><span class="emoji">⚙️</span><b id="pumpLabel">Pompa OFF</b></div><b>Pompa</b><small>Pengaliran</small></div>
+  <div class="pipe"></div>
+  <div class="unit"><div class="symbol"><span class="emoji">🚰</span><b>Distribusi</b></div><b>Pengguna</b><small>Air bersih</small></div>
+</div>
+<div id="systemStatus" class="status good">Sistem siap. Pilih mode dan tekan Mulai Simulasi.</div>
+<p class="explain"><b>Prinsip kerja:</b> Sensor level memantau volume air pada tangki. Pada mode otomatis, pompa pengisian menyala ketika level turun sampai batas bawah dan berhenti ketika mencapai batas atas. Air yang keluar melalui distribusi akan mengurangi level tangki.</p>
+</section>
+<aside class="panel">
+<h2>Panel monitoring</h2>
+<div class="metrics">
+<div class="metric"><span>Ketinggian air</span><strong id="levelValue">50%</strong></div>
+<div class="metric"><span>Status pompa</span><strong id="pumpValue">OFF</strong></div>
+<div class="metric"><span>Mode kontrol</span><strong id="modeValue">AUTO</strong></div>
+<div class="metric"><span>Kondisi filter</span><strong id="filterValue">Normal</strong></div>
+</div>
+<div style="height:18px"></div>
+<h2>Pengaturan kontrol</h2>
+<div class="controls">
+<div class="field"><label for="mode">Mode operasi</label><select id="mode" style="width:100%"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></div>
+<div class="field"><label for="demand">Pemakaian air <b id="demandText">3% / siklus</b></label><input id="demand" type="range" min="0" max="8" value="3"></div>
+<div class="field"><label for="source">Debit sumber air <b id="sourceText">5% / siklus</b></label><input id="source" type="range" min="1" max="10" value="5"></div>
+<div class="field"><label for="quality">Kondisi filter</label><select id="quality" style="width:100%"><option value="normal">Normal</option><option value="dirty">Kotor / perlu dibersihkan</option></select></div>
+<div class="row"><button class="primary" id="startBtn">Mulai Simulasi</button><button id="pauseBtn">Jeda</button><button class="danger" id="resetBtn">Reset</button></div>
+<div class="row"><button id="manualOn">Pompa ON</button><button id="manualOff">Pompa OFF</button></div>
+</div>
+</aside>
+<section class="panel">
+<h2>Parameter dan logika kontrol</h2>
+<p class="explain">• Batas bawah: 30% — pompa mulai mengisi tangki.<br>• Batas atas: 85% — pompa berhenti mengisi tangki.<br>• Sensor level: membaca ketinggian air secara berkala.<br>• Filter kotor: proses filtrasi dianggap terganggu sehingga pengisian dihentikan sebagai simulasi proteksi.</p>
+</section>
+<section class="panel">
+<h2>Catatan aktivitas sistem</h2>
+<div class="log" id="log">[SISTEM] Simulasi berhasil dimuat.<br>[INFO] Mode awal: otomatis.<br></div>
+</section>
+</div>
+</main>
+<footer>Proyek simulasi edukasi Teknik Elektro • Sistem Kontrol Air Bersih</footer>
+<script>
+let level=50, pump=false, running=false, timer=null, mode="auto", lastState="";
+const $=id=>document.getElementById(id);
+function log(msg){const box=$("log");box.innerHTML+=`[${new Date().toLocaleTimeString("id-ID")}] ${msg}<br>`;box.scrollTop=box.scrollHeight;}
+function setPump(state,reason=""){
+ if(pump!==state){pump=state;log(`Pompa ${pump?"MENYALA":"MATI"}${reason?": "+reason:"."}`);}
+}
+function update(){
+ $("tankWater").style.height=level+"%";$("tankText").textContent=Math.round(level)+"%";
+ $("levelValue").textContent=Math.round(level)+"%";$("pumpValue").textContent=pump?"ON":"OFF";
+ $("pumpLabel").textContent=pump?"Pompa ON":"Pompa OFF";$("pumpUnit").classList.toggle("pump-on",pump);
+ $("modeValue").textContent=mode.toUpperCase();
+ const dirty=$("quality").value==="dirty";$("filterValue").textContent=dirty?"Perlu dibersihkan":"Normal";
+ const status=$("systemStatus");status.className="status";
+ if(dirty){status.classList.add("bad");status.textContent="Peringatan: filter kotor. Pompa pengisian dinonaktifkan untuk simulasi proteksi.";}
+ else if(level<30){status.classList.add("warn");status.textContent="Level air rendah. Tangki membutuhkan pengisian.";}
+ else if(level>85){status.classList.add("good");status.textContent="Level air tinggi. Pompa pengisian dihentikan pada batas atas.";}
+ else{status.classList.add("good");status.textContent=running?"Sistem berjalan normal. Sensor dan kontrol sedang aktif.":"Sistem dalam keadaan siap atau dijeda.";}
+ $("manualOn").disabled=mode!=="manual"||dirty;$("manualOff").disabled=mode!=="manual";
+}
+function tick(){
+ const dirty=$("quality").value==="dirty";
+ const demand=Number($("demand").value), source=Number($("source").value);
+ if(mode==="auto"){
+   if(dirty)setPump(false,"filter kotor");
+   else if(level<=30)setPump(true,"level mencapai batas bawah 30%");
+   else if(level>=85)setPump(false,"level mencapai batas atas 85%");
+ }
+ if(pump&&!dirty)level+=source;
+ level-=demand;
+ level=Math.max(0,Math.min(100,level));
+ if(level===0){setPump(false,"tangki kosong");}
+ update();
+}
+function start(){if(running)return;running=true;timer=setInterval(tick,1000);log("Simulasi dimulai.");update();}
+function pause(){running=false;if(timer)clearInterval(timer);timer=null;log("Simulasi dijeda.");update();}
+$("startBtn").onclick=start;$("pauseBtn").onclick=pause;
+$("resetBtn").onclick=()=>{pause();level=50;setPump(false);$("quality").value="normal";log("Parameter dikembalikan ke kondisi awal.");update();};
+$("mode").onchange=e=>{mode=e.target.value;setPump(false,"pergantian mode");log("Mode kontrol diubah menjadi "+mode.toUpperCase()+".");update();};
+$("manualOn").onclick=()=>{if(mode==="manual"&&$("quality").value==="normal")setPump(true,"perintah manual");update();};
+$("manualOff").onclick=()=>{if(mode==="manual")setPump(false,"perintah manual");update();};
+$("quality").onchange=()=>{if($("quality").value==="dirty"){setPump(false,"filter kotor");log("Peringatan: filter perlu dibersihkan.");}else log("Filter kembali normal.");update();};
+$("demand").oninput=e=>$("demandText").textContent=e.target.value+"% / siklus";
+$("source").oninput=e=>$("sourceText").textContent=e.target.value+"% / siklus";
+update();
+</script>
+</body>
+</html>
